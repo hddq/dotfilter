@@ -43,6 +43,7 @@ sealed interface FrameworkStatus {
         val frameworkVersion: String,
         val apiVersion: Int,
         val isSystemUiInScope: Boolean,
+        val isSystemUiHooked: Boolean,
     ) : FrameworkStatus
 }
 
@@ -77,11 +78,21 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
                 FrameworkStatus.Disconnected
             } else {
                 val scope = runCatching { service.scope }.getOrDefault(emptyList())
+                val isHooked = if (service.apiVersion >= 102) {
+                    runCatching {
+                        service.runningTargets.any {
+                            it.processName == PrefsContract.TARGET_SYSTEMUI_PACKAGE
+                        }
+                    }.getOrDefault(true)
+                } else {
+                    true
+                }
                 FrameworkStatus.Connected(
                     frameworkName = service.frameworkName,
                     frameworkVersion = service.frameworkVersion,
                     apiVersion = service.apiVersion,
                     isSystemUiInScope = PrefsContract.TARGET_SYSTEMUI_PACKAGE in scope,
+                    isSystemUiHooked = isHooked,
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, FrameworkStatus.Disconnected)
@@ -268,6 +279,10 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun clearScopeMessage() {
         scopeMessage.value = null
+    }
+
+    fun refreshFrameworkStatus() {
+        scopeRefreshTick.value += 1
     }
 
     private fun persist(snapshot: BlacklistSnapshot) {

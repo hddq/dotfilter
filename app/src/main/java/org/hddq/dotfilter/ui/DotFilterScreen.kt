@@ -28,8 +28,10 @@ import androidx.compose.material.icons.outlined.LocationOff
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.VideocamOff
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
@@ -70,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -90,6 +93,11 @@ fun DotFilterScreen(
         rememberTopAppBarState()
     )
     var selectedApp by remember { mutableStateOf<InstalledAppItem?>(null) }
+
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshFrameworkStatus()
+        onPauseOrDispose {}
+    }
 
     Scaffold(
         modifier = Modifier
@@ -126,6 +134,21 @@ fun DotFilterScreen(
                     onCheckedChange = viewModel::toggleMasterEnabled,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
+            }
+
+            val warningStatus = uiState.frameworkStatus
+            val needsWarning = warningStatus is FrameworkStatus.Disconnected ||
+                (warningStatus is FrameworkStatus.Connected &&
+                    (!warningStatus.isSystemUiInScope || !warningStatus.isSystemUiHooked))
+
+            if (needsWarning) {
+                item(key = "framework_warning") {
+                    FrameworkWarningCard(
+                        frameworkStatus = warningStatus,
+                        onRequestScope = viewModel::requestSystemUiScope,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                }
             }
 
             item(key = "filter_controls") {
@@ -203,22 +226,23 @@ private fun GlobalToggleCard(
     modifier: Modifier = Modifier,
 ) {
     val isModuleReady = frameworkStatus is FrameworkStatus.Connected &&
-        frameworkStatus.isSystemUiInScope
+        frameworkStatus.isSystemUiInScope &&
+        frameworkStatus.isSystemUiHooked
 
-    val targetContainerColor = when {
-        !isModuleReady -> MaterialTheme.colorScheme.errorContainer
-        enabled -> MaterialTheme.colorScheme.primaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainer
+    val targetContainerColor = if (enabled && isModuleReady) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
     }
-    val targetContentColor = when {
-        !isModuleReady -> MaterialTheme.colorScheme.onErrorContainer
-        enabled -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.onSurface
+    val targetContentColor = if (enabled && isModuleReady) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
     }
-    val targetSupportingColor = when {
-        !isModuleReady -> MaterialTheme.colorScheme.onErrorContainer
-        enabled -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    val targetSupportingColor = if (enabled && isModuleReady) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     val containerColor by animateColorAsState(
@@ -237,13 +261,10 @@ private fun GlobalToggleCard(
         label = "globalToggleSupportingColor",
     )
 
-    val supportingText = when (frameworkStatus) {
-        is FrameworkStatus.Disconnected -> "Module inactive in Vector"
-        is FrameworkStatus.Connected -> if (!frameworkStatus.isSystemUiInScope) {
-            "SystemUI not in scope"
-        } else {
-            "${frameworkStatus.frameworkName} · API ${frameworkStatus.apiVersion}"
-        }
+    val supportingText = if (frameworkStatus is FrameworkStatus.Connected && isModuleReady) {
+        "${frameworkStatus.frameworkName} · API ${frameworkStatus.apiVersion}"
+    } else {
+        null
     }
 
     SegmentedListItem(
@@ -265,18 +286,96 @@ private fun GlobalToggleCard(
                 overflow = TextOverflow.Ellipsis,
             )
         },
-        supportingContent = {
-            Text(
-                text = supportingText,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        supportingContent = if (supportingText != null) {
+            {
+                Text(
+                    text = supportingText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            null
         },
         trailingContent = {
             ExpressiveSwitch(
                 checked = enabled,
                 onCheckedChange = onCheckedChange,
+            )
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FrameworkWarningCard(
+    frameworkStatus: FrameworkStatus,
+    onRequestScope: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDisconnected = frameworkStatus is FrameworkStatus.Disconnected
+    val isScopeMissing = frameworkStatus is FrameworkStatus.Connected &&
+        !frameworkStatus.isSystemUiInScope
+
+    val containerColor = if (isDisconnected) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.tertiaryContainer
+    }
+    val contentColor = if (isDisconnected) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onTertiaryContainer
+    }
+
+    val icon = when {
+        isDisconnected || isScopeMissing -> Icons.Outlined.WarningAmber
+        else -> Icons.Outlined.RestartAlt
+    }
+    val title = when {
+        isDisconnected -> "Vector not connected"
+        isScopeMissing -> "System UI not in scope"
+        else -> "Not active in System UI"
+    }
+    val message = when {
+        isDisconnected -> "Enable DotFilter in Vector Manager and restart System UI or reboot."
+        isScopeMissing -> "Tap here to request System UI scope in Vector Manager."
+        else -> "Make sure DotFilter is enabled for System UI in Vector Manager, then restart System UI or reboot."
+    }
+
+    SegmentedListItem(
+        onClick = { if (isScopeMissing) onRequestScope() },
+        enabled = isScopeMissing,
+        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+            leadingContentColor = contentColor,
+            supportingContentColor = contentColor,
+            disabledContainerColor = containerColor,
+        ),
+        leadingContent = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+            )
+        },
+        content = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmallEmphasized,
+                color = contentColor,
+            )
+        },
+        supportingContent = {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = contentColor,
             )
         },
     )
