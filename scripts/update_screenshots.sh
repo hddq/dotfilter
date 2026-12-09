@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="$ROOT_DIR/fastlane/metadata/android/en-US/images/phoneScreenshots"
-PACKAGE="org.hddq.dotfilter"
-ACTIVITY="$PACKAGE/.MainActivity"
+PACKAGE="org.hddq.dotfilter.debug"
+ACTIVITY="$PACKAGE/org.hddq.dotfilter.MainActivity"
 SHEET_PACKAGE="org.breezyweather"
 SKIP_BUILD=false
 ADB_ARGS=()
