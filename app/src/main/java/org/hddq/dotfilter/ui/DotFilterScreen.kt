@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.LocationOff
@@ -42,6 +45,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -58,6 +62,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -101,15 +106,14 @@ fun DotFilterScreen(
             )
         },
     ) { innerPadding ->
+        val layoutDirection = LocalLayoutDirection.current
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 8.dp,
-                bottom = 24.dp,
+                start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                top = innerPadding.calculateTopPadding() + 8.dp,
+                bottom = innerPadding.calculateBottomPadding() + 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
@@ -118,7 +122,14 @@ fun DotFilterScreen(
                     enabled = uiState.blacklist.enabled,
                     frameworkStatus = uiState.frameworkStatus,
                     onCheckedChange = viewModel::toggleMasterEnabled,
-                    modifier = Modifier.padding(bottom = 14.dp),
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
+            }
+
+            item(key = "apps_section_header") {
+                SectionHeader(
+                    title = "Hide indicators for",
+                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
                 )
             }
 
@@ -298,16 +309,35 @@ private fun AppListRow(
         },
         supportingContent = {
             Text(
-                text = activeSummary.ifEmpty { app.packageName },
+                text = if (activeSummary.isNotEmpty()) {
+                    "Hidden: $activeSummary"
+                } else {
+                    app.packageName
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         },
         trailingContent = {
-            ExpressiveSwitch(
-                checked = hasAnyRule,
-                onCheckedChange = onToggleAll,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                VerticalDivider(
+                    modifier = Modifier.height(28.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                ExpressiveSwitch(
+                    checked = hasAnyRule,
+                    onCheckedChange = onToggleAll,
+                )
+            }
         },
     )
 }
@@ -358,6 +388,11 @@ private fun AppSensorsBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+
+            SectionHeader(
+                title = "Hide indicators",
+                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+            )
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -410,6 +445,11 @@ private fun SensorSheetRow(
         colors = ListItemDefaults.segmentedColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
+            supportingContentColor = if (checked) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
         ),
         leadingContent = {
             Icon(
@@ -428,12 +468,32 @@ private fun SensorSheetRow(
                 style = MaterialTheme.typography.titleMedium,
             )
         },
+        supportingContent = {
+            Text(
+                text = if (checked) "Hidden" else "Shown",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        },
         trailingContent = {
             ExpressiveSwitch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
             )
         },
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmallEmphasized,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier,
     )
 }
 
