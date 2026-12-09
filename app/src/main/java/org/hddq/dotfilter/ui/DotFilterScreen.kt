@@ -32,6 +32,8 @@ import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.VideocamOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
@@ -122,8 +124,24 @@ fun DotFilterScreen(
                     enabled = uiState.blacklist.enabled,
                     frameworkStatus = uiState.frameworkStatus,
                     onCheckedChange = viewModel::toggleMasterEnabled,
-                    modifier = Modifier.padding(bottom = 16.dp),
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
+            }
+
+            item(key = "filter_controls") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExpressiveFilterChip(
+                        label = "System apps",
+                        selected = uiState.showSystemApps,
+                        onClick = viewModel::toggleShowSystemApps,
+                    )
+                }
             }
 
             item(key = "apps_section_header") {
@@ -480,6 +498,58 @@ private fun SensorSheetRow(
                 onCheckedChange = onCheckedChange,
             )
         },
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ExpressiveFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Text(
+                text = label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        shapes = FilterChipDefaults.shapes(
+            shape = RoundedCornerShape(16.dp),
+            selectedShape = RoundedCornerShape(10.dp),
+            pressedShape = RoundedCornerShape(8.dp),
+        ),
+        modifier = modifier,
+        leadingIcon = if (selected) {
+            {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+            }
+        } else {
+            null
+        },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = colorScheme.surfaceContainerHigh,
+            labelColor = colorScheme.onSurfaceVariant,
+            selectedContainerColor = colorScheme.secondaryContainer,
+            selectedLabelColor = colorScheme.onSecondaryContainer,
+            selectedLeadingIconColor = colorScheme.onSecondaryContainer,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = colorScheme.outlineVariant,
+            selectedBorderColor = colorScheme.secondaryContainer,
+        ),
     )
 }
 
