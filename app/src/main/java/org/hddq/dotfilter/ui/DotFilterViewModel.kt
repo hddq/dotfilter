@@ -219,6 +219,25 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
         persist(updated)
     }
 
+    fun setAllSensors(packageName: String, hidden: Boolean) {
+        val current = blacklist.value
+        val updated = if (hidden) {
+            current.copy(
+                blockedLocation = current.blockedLocation + packageName,
+                blockedCamera = current.blockedCamera + packageName,
+                blockedMicrophone = current.blockedMicrophone + packageName,
+            )
+        } else {
+            current.copy(
+                blockedLocation = current.blockedLocation - packageName,
+                blockedCamera = current.blockedCamera - packageName,
+                blockedMicrophone = current.blockedMicrophone - packageName,
+            )
+        }
+        blacklist.value = updated
+        persist(updated)
+    }
+
     fun clearAllRules() {
         val updated = blacklist.value.copy(
             blockedLocation = emptySet(),

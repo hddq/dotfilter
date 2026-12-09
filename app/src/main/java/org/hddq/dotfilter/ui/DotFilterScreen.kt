@@ -1,38 +1,77 @@
 package org.hddq.dotfilter.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.LocationOff
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.VideocamOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItemShapes
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.hddq.dotfilter.R
+import org.hddq.dotfilter.data.BlacklistSnapshot
+import org.hddq.dotfilter.data.PrivacySensor
+import java.util.concurrent.ConcurrentHashMap
+
+private val appIconCache = ConcurrentHashMap<String, ImageBitmap>()
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -43,6 +82,7 @@ fun DotFilterScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
         rememberTopAppBarState()
     )
+    var selectedApp by remember { mutableStateOf<InstalledAppItem?>(null) }
 
     Scaffold(
         modifier = Modifier
@@ -65,17 +105,63 @@ fun DotFilterScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             item(key = "global_toggle") {
                 GlobalToggleCard(
                     enabled = uiState.blacklist.enabled,
                     frameworkStatus = uiState.frameworkStatus,
                     onCheckedChange = viewModel::toggleMasterEnabled,
+                    modifier = Modifier.padding(bottom = 14.dp),
                 )
             }
+
+            if (uiState.isLoadingApps) {
+                item(key = "loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LoadingIndicator()
+                    }
+                }
+            } else {
+                val appCount = uiState.visibleApps.size
+                itemsIndexed(
+                    items = uiState.visibleApps,
+                    key = { _, app -> app.packageName },
+                ) { index, app ->
+                    AppListRow(
+                        app = app,
+                        blacklist = uiState.blacklist,
+                        shapes = ListItemDefaults.segmentedShapes(index = index, count = appCount),
+                        onClick = { selectedApp = app },
+                        onToggleAll = { checked -> viewModel.setAllSensors(app.packageName, checked) },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
         }
+    }
+
+    val activeSheetApp = selectedApp
+    if (activeSheetApp != null) {
+        AppSensorsBottomSheet(
+            app = activeSheetApp,
+            blacklist = uiState.blacklist,
+            onToggleSensor = { sensor ->
+                viewModel.toggleSensor(activeSheetApp.packageName, sensor)
+            },
+            onDismiss = { selectedApp = null },
+        )
     }
 }
 
@@ -159,21 +245,267 @@ private fun GlobalToggleCard(
             )
         },
         trailingContent = {
-            Switch(
+            ExpressiveSwitch(
                 checked = enabled,
                 onCheckedChange = onCheckedChange,
-                thumbContent = if (enabled) {
-                    {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(SwitchDefaults.IconSize),
-                        )
-                    }
-                } else {
-                    null
-                },
             )
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AppListRow(
+    app: InstalledAppItem,
+    blacklist: BlacklistSnapshot,
+    shapes: ListItemShapes,
+    onClick: () -> Unit,
+    onToggleAll: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hasAnyRule = blacklist.hasAnyRule(app.packageName)
+    val activeSummary = remember(app.packageName, blacklist) {
+        buildList {
+            if (blacklist.isBlocked(app.packageName, PrivacySensor.LOCATION)) add("Location")
+            if (blacklist.isBlocked(app.packageName, PrivacySensor.CAMERA)) add("Camera")
+            if (blacklist.isBlocked(app.packageName, PrivacySensor.MICROPHONE)) add("Microphone")
+        }.joinToString(" · ")
+    }
+
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = shapes,
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            supportingContentColor = if (hasAnyRule) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        ),
+        leadingContent = {
+            AppIcon(packageName = app.packageName, size = 40.dp)
+        },
+        content = {
+            Text(
+                text = app.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Text(
+                text = activeSummary.ifEmpty { app.packageName },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = {
+            ExpressiveSwitch(
+                checked = hasAnyRule,
+                onCheckedChange = onToggleAll,
+            )
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AppSensorsBottomSheet(
+    app: InstalledAppItem,
+    blacklist: BlacklistSnapshot,
+    onToggleSensor: (PrivacySensor) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AppIcon(packageName = app.packageName, size = 44.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = app.packageName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            ) {
+                SensorSheetRow(
+                    title = "Location",
+                    checked = blacklist.isBlocked(app.packageName, PrivacySensor.LOCATION),
+                    checkedIcon = Icons.Outlined.LocationOff,
+                    uncheckedIcon = Icons.Outlined.LocationOn,
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
+                    onCheckedChange = { onToggleSensor(PrivacySensor.LOCATION) },
+                )
+                SensorSheetRow(
+                    title = "Camera",
+                    checked = blacklist.isBlocked(app.packageName, PrivacySensor.CAMERA),
+                    checkedIcon = Icons.Outlined.VideocamOff,
+                    uncheckedIcon = Icons.Outlined.Videocam,
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
+                    onCheckedChange = { onToggleSensor(PrivacySensor.CAMERA) },
+                )
+                SensorSheetRow(
+                    title = "Microphone",
+                    checked = blacklist.isBlocked(app.packageName, PrivacySensor.MICROPHONE),
+                    checkedIcon = Icons.Outlined.MicOff,
+                    uncheckedIcon = Icons.Outlined.Mic,
+                    shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
+                    onCheckedChange = { onToggleSensor(PrivacySensor.MICROPHONE) },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SensorSheetRow(
+    title: String,
+    checked: Boolean,
+    checkedIcon: ImageVector,
+    uncheckedIcon: ImageVector,
+    shapes: ListItemShapes,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    SegmentedListItem(
+        onClick = { onCheckedChange(!checked) },
+        shapes = shapes,
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        leadingContent = {
+            Icon(
+                imageVector = if (checked) checkedIcon else uncheckedIcon,
+                contentDescription = null,
+                tint = if (checked) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        },
+        content = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
+        trailingContent = {
+            ExpressiveSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+            )
+        },
+    )
+}
+
+@Composable
+private fun ExpressiveSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        thumbContent = if (checked) {
+            {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                )
+            }
+        } else {
+            null
+        },
+    )
+}
+
+@Composable
+private fun AppIcon(
+    packageName: String,
+    size: Dp,
+) {
+    val context = LocalContext.current
+    val cached = appIconCache[packageName]
+    val bitmap by produceState(initialValue = cached, key1 = packageName) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.packageManager
+                        .getApplicationIcon(packageName)
+                        .toBitmap(width = 96, height = 96)
+                        .asImageBitmap()
+                }.getOrNull()?.also { bmp ->
+                    appIconCache[packageName] = bmp
+                }
+            }
+        }
+    }
+
+    val shape = RoundedCornerShape(12.dp)
+    val iconBitmap = bitmap
+    if (iconBitmap != null) {
+        Image(
+            bitmap = iconBitmap,
+            contentDescription = null,
+            modifier = Modifier
+                .size(size)
+                .clip(shape),
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Android,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
