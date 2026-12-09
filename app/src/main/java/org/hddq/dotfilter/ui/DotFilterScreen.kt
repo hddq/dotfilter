@@ -104,13 +104,15 @@ fun DotFilterScreen(
     )
     var selectedApp by remember { mutableStateOf<InstalledAppItem?>(null) }
 
-    LaunchedEffect(initialDemoSheetPackage, uiState.isDemoMode, uiState.visibleApps) {
+    LaunchedEffect(initialDemoSheetPackage, uiState.isDemoMode, uiState.sensorApps, uiState.otherApps) {
         if (DemoDataProvider.isSupported &&
             uiState.isDemoMode &&
             initialDemoSheetPackage != null &&
             selectedApp == null
         ) {
-            selectedApp = uiState.visibleApps.firstOrNull {
+            selectedApp = uiState.sensorApps.firstOrNull {
+                it.packageName == initialDemoSheetPackage
+            } ?: uiState.otherApps.firstOrNull {
                 it.packageName == initialDemoSheetPackage
             }
         }
@@ -203,14 +205,13 @@ fun DotFilterScreen(
                 }
             }
 
-            item(key = "apps_section_header") {
-                SectionHeader(
-                    title = "Hide indicators for",
-                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-                )
-            }
-
             if (uiState.isLoadingApps) {
+                item(key = "apps_section_header") {
+                    SectionHeader(
+                        title = "Hide indicators for",
+                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                    )
+                }
                 item(key = "loading") {
                     Box(
                         modifier = Modifier
@@ -222,19 +223,64 @@ fun DotFilterScreen(
                     }
                 }
             } else {
-                val appCount = uiState.visibleApps.size
-                itemsIndexed(
-                    items = uiState.visibleApps,
-                    key = { _, app -> app.packageName },
-                ) { index, app ->
-                    AppListRow(
-                        app = app,
-                        blacklist = uiState.blacklist,
-                        shapes = ListItemDefaults.segmentedShapes(index = index, count = appCount),
-                        onClick = { selectedApp = app },
-                        onToggleAll = { checked -> viewModel.setAllSensors(app.packageName, checked) },
-                        modifier = Modifier.animateItem(),
-                    )
+                if (uiState.sensorApps.isNotEmpty()) {
+                    item(key = "apps_section_header") {
+                        SectionHeader(
+                            title = "Hide indicators for",
+                            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                        )
+                    }
+                    val sensorAppCount = uiState.sensorApps.size
+                    itemsIndexed(
+                        items = uiState.sensorApps,
+                        key = { _, app -> app.packageName },
+                    ) { index, app ->
+                        AppListRow(
+                            app = app,
+                            blacklist = uiState.blacklist,
+                            shapes = ListItemDefaults.segmentedShapes(
+                                index = index,
+                                count = sensorAppCount,
+                            ),
+                            onClick = { selectedApp = app },
+                            onToggleAll = { checked ->
+                                viewModel.setAllSensors(app.packageName, checked)
+                            },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+
+                if (uiState.otherApps.isNotEmpty()) {
+                    item(key = "other_apps_section_header") {
+                        SectionHeader(
+                            title = "No sensor permissions",
+                            modifier = Modifier.padding(
+                                start = 4.dp,
+                                top = if (uiState.sensorApps.isNotEmpty()) 16.dp else 0.dp,
+                                bottom = 6.dp,
+                            ),
+                        )
+                    }
+                    val otherAppCount = uiState.otherApps.size
+                    itemsIndexed(
+                        items = uiState.otherApps,
+                        key = { _, app -> app.packageName },
+                    ) { index, app ->
+                        AppListRow(
+                            app = app,
+                            blacklist = uiState.blacklist,
+                            shapes = ListItemDefaults.segmentedShapes(
+                                index = index,
+                                count = otherAppCount,
+                            ),
+                            onClick = { selectedApp = app },
+                            onToggleAll = { checked ->
+                                viewModel.setAllSensors(app.packageName, checked)
+                            },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
                 }
             }
         }
