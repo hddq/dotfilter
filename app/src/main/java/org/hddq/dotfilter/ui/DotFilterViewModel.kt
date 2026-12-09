@@ -29,7 +29,10 @@ data class InstalledAppItem(
     val requestsLocation: Boolean,
     val requestsCamera: Boolean,
     val requestsMicrophone: Boolean,
-)
+) {
+    val requestsAnySensor: Boolean
+        get() = requestsLocation || requestsCamera || requestsMicrophone
+}
 
 enum class AppFilterMode(val label: String) {
     ALL("All"),
@@ -55,7 +58,8 @@ data class DotFilterUiState(
     val searchQuery: String = "",
     val filterMode: AppFilterMode = AppFilterMode.ALL,
     val showSystemApps: Boolean = false,
-    val visibleApps: List<InstalledAppItem> = emptyList(),
+    val sensorApps: List<InstalledAppItem> = emptyList(),
+    val otherApps: List<InstalledAppItem> = emptyList(),
     val totalInstalledCount: Int = 0,
     val scopeMessage: String? = null,
     val isDemoMode: Boolean = false,
@@ -127,11 +131,8 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
                 app.packageName.lowercase().contains(trimmedQuery)
 
             matchesSystem && matchesMode && matchesQuery
-        }.sortedWith(
-            compareByDescending<InstalledAppItem> { rules.hasAnyRule(it.packageName) }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }
-                .thenBy { it.packageName }
-        )
+        }
+        val (sensorApps, otherApps) = partitionAndSortApps(filtered, rules)
 
         DotFilterUiState(
             isLoadingApps = loading,
@@ -140,7 +141,8 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
             searchQuery = query,
             filterMode = mode,
             showSystemApps = includeSystem,
-            visibleApps = filtered,
+            sensorApps = sensorApps,
+            otherApps = otherApps,
             totalInstalledCount = apps.size,
             scopeMessage = msg,
             isDemoMode = false,
@@ -155,9 +157,9 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
         if (!isDemo || !DemoDataProvider.isSupported) {
             real
         } else {
-            val sortedDemoApps = DemoDataProvider.apps.sortedWith(
-                compareByDescending<InstalledAppItem> { demoRules.hasAnyRule(it.packageName) }
-                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }
+            val (demoSensorApps, demoOtherApps) = partitionAndSortApps(
+                DemoDataProvider.apps,
+                demoRules,
             )
             DotFilterUiState(
                 isLoadingApps = false,
@@ -166,7 +168,8 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
                 searchQuery = real.searchQuery,
                 filterMode = real.filterMode,
                 showSystemApps = real.showSystemApps,
-                visibleApps = sortedDemoApps,
+                sensorApps = demoSensorApps,
+                otherApps = demoOtherApps,
                 totalInstalledCount = DemoDataProvider.apps.size,
                 scopeMessage = null,
                 isDemoMode = true,
@@ -374,6 +377,18 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
     }
+
+    private fun partitionAndSortApps(
+        apps: List<InstalledAppItem>,
+        rules: BlacklistSnapshot,
+    ): Pair<List<InstalledAppItem>, List<InstalledAppItem>> =
+        apps.sortedWith(
+            compareByDescending<InstalledAppItem> { rules.hasAnyRule(it.packageName) }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }
+                .thenBy { it.packageName }
+        ).partition { app ->
+            app.requestsAnySensor || rules.hasAnyRule(app.packageName)
+        }
 
     private fun Set<String>.toggled(item: String): Set<String> =
         if (item in this) this - item else this + item
