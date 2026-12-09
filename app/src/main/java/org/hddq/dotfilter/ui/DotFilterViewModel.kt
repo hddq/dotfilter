@@ -157,8 +157,14 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
         if (!isDemo || !DemoDataProvider.isSupported) {
             real
         } else {
+            val trimmedQuery = real.searchQuery.trim().lowercase()
+            val filteredDemoApps = DemoDataProvider.apps.filter { app ->
+                trimmedQuery.isEmpty() ||
+                    app.label.lowercase().contains(trimmedQuery) ||
+                    app.packageName.lowercase().contains(trimmedQuery)
+            }
             val (demoSensorApps, demoOtherApps) = partitionAndSortApps(
-                DemoDataProvider.apps,
+                filteredDemoApps,
                 demoRules,
             )
             DotFilterUiState(
