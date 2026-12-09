@@ -1,0 +1,4 @@
+Initial release:
+- Hide Location, Camera, and Microphone status bar privacy indicators per app
+- Toggle system apps visibility
+- Live updates without restarting System UI
