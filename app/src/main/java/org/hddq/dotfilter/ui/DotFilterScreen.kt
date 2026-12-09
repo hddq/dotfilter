@@ -1,8 +1,11 @@
 package org.hddq.dotfilter.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +56,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -79,20 +83,38 @@ import kotlinx.coroutines.withContext
 import org.hddq.dotfilter.R
 import org.hddq.dotfilter.data.BlacklistSnapshot
 import org.hddq.dotfilter.data.PrivacySensor
+import org.hddq.dotfilter.debug.DemoDataProvider
 import java.util.concurrent.ConcurrentHashMap
 
 private val appIconCache = ConcurrentHashMap<String, ImageBitmap>()
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(
+    ExperimentalFoundationApi::class,
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+)
 @Composable
 fun DotFilterScreen(
     viewModel: DotFilterViewModel,
+    initialDemoSheetPackage: String? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
         rememberTopAppBarState()
     )
     var selectedApp by remember { mutableStateOf<InstalledAppItem?>(null) }
+
+    LaunchedEffect(initialDemoSheetPackage, uiState.isDemoMode, uiState.visibleApps) {
+        if (DemoDataProvider.isSupported &&
+            uiState.isDemoMode &&
+            initialDemoSheetPackage != null &&
+            selectedApp == null
+        ) {
+            selectedApp = uiState.visibleApps.firstOrNull {
+                it.packageName == initialDemoSheetPackage
+            }
+        }
+    }
 
     LifecycleResumeEffect(Unit) {
         viewModel.refreshFrameworkStatus()
@@ -106,10 +128,24 @@ fun DotFilterScreen(
         topBar = {
             LargeFlexibleTopAppBar(
                 title = {
+                    val titleModifier = if (DemoDataProvider.isSupported) {
+                        Modifier.combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                            onLongClick = {
+                                selectedApp = null
+                                viewModel.toggleDemoMode()
+                            },
+                        )
+                    } else {
+                        Modifier
+                    }
                     Text(
                         text = stringResource(R.string.app_name),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = titleModifier,
                     )
                 },
                 scrollBehavior = scrollBehavior,

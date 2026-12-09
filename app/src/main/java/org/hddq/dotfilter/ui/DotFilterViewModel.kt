@@ -20,6 +20,7 @@ import org.hddq.dotfilter.data.BlacklistRepository
 import org.hddq.dotfilter.data.BlacklistSnapshot
 import org.hddq.dotfilter.data.PrefsContract
 import org.hddq.dotfilter.data.PrivacySensor
+import org.hddq.dotfilter.debug.DemoDataProvider
 
 data class InstalledAppItem(
     val packageName: String,
@@ -57,6 +58,7 @@ data class DotFilterUiState(
     val visibleApps: List<InstalledAppItem> = emptyList(),
     val totalInstalledCount: Int = 0,
     val scopeMessage: String? = null,
+    val isDemoMode: Boolean = false,
 )
 
 class DotFilterViewModel(application: Application) : AndroidViewModel(application) {
@@ -71,6 +73,8 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
     private val showSystemApps = MutableStateFlow(false)
     private val scopeRefreshTick = MutableStateFlow(0)
     private val scopeMessage = MutableStateFlow<String?>(null)
+    private val demoMode = MutableStateFlow(false)
+    private val demoBlacklist = MutableStateFlow(DemoDataProvider.initialBlacklist)
 
     private val frameworkStatus: StateFlow<FrameworkStatus> =
         combine(DotFilterApp.xposedService, scopeRefreshTick) { service, _ ->
@@ -97,7 +101,7 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, FrameworkStatus.Disconnected)
 
-    val uiState: StateFlow<DotFilterUiState> = combine(
+    private val realUiState: StateFlow<DotFilterUiState> = combine(
         combine(isLoadingApps, allApps, blacklist, frameworkStatus) { loading, apps, rules, status ->
             Quad(loading, apps, rules, status)
         },
@@ -139,7 +143,35 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
             visibleApps = filtered,
             totalInstalledCount = apps.size,
             scopeMessage = msg,
+            isDemoMode = false,
         )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DotFilterUiState())
+
+    val uiState: StateFlow<DotFilterUiState> = combine(
+        realUiState,
+        demoMode,
+        demoBlacklist,
+    ) { real, isDemo, demoRules ->
+        if (!isDemo || !DemoDataProvider.isSupported) {
+            real
+        } else {
+            val sortedDemoApps = DemoDataProvider.apps.sortedWith(
+                compareByDescending<InstalledAppItem> { demoRules.hasAnyRule(it.packageName) }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }
+            )
+            DotFilterUiState(
+                isLoadingApps = false,
+                frameworkStatus = DemoDataProvider.frameworkStatus,
+                blacklist = demoRules,
+                searchQuery = real.searchQuery,
+                filterMode = real.filterMode,
+                showSystemApps = real.showSystemApps,
+                visibleApps = sortedDemoApps,
+                totalInstalledCount = DemoDataProvider.apps.size,
+                scopeMessage = null,
+                isDemoMode = true,
+            )
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DotFilterUiState())
 
     init {
@@ -207,13 +239,44 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
         showSystemApps.value = !showSystemApps.value
     }
 
+    fun setDemoMode(enabled: Boolean) {
+        if (!DemoDataProvider.isSupported) return
+        if (enabled) {
+            demoBlacklist.value = DemoDataProvider.initialBlacklist
+        }
+        demoMode.value = enabled
+    }
+
+    fun toggleDemoMode() {
+        setDemoMode(!demoMode.value)
+    }
+
     fun toggleMasterEnabled(enabled: Boolean) {
+        if (demoMode.value) {
+            demoBlacklist.value = demoBlacklist.value.copy(enabled = enabled)
+            return
+        }
         val updated = blacklist.value.copy(enabled = enabled)
         blacklist.value = updated
         persist(updated)
     }
 
     fun toggleSensor(packageName: String, sensor: PrivacySensor) {
+        if (demoMode.value) {
+            val current = demoBlacklist.value
+            demoBlacklist.value = when (sensor) {
+                PrivacySensor.LOCATION -> current.copy(
+                    blockedLocation = current.blockedLocation.toggled(packageName)
+                )
+                PrivacySensor.CAMERA -> current.copy(
+                    blockedCamera = current.blockedCamera.toggled(packageName)
+                )
+                PrivacySensor.MICROPHONE -> current.copy(
+                    blockedMicrophone = current.blockedMicrophone.toggled(packageName)
+                )
+            }
+            return
+        }
         val current = blacklist.value
         val updated = when (sensor) {
             PrivacySensor.LOCATION -> current.copy(
@@ -231,6 +294,23 @@ class DotFilterViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setAllSensors(packageName: String, hidden: Boolean) {
+        if (demoMode.value) {
+            val current = demoBlacklist.value
+            demoBlacklist.value = if (hidden) {
+                current.copy(
+                    blockedLocation = current.blockedLocation + packageName,
+                    blockedCamera = current.blockedCamera + packageName,
+                    blockedMicrophone = current.blockedMicrophone + packageName,
+                )
+            } else {
+                current.copy(
+                    blockedLocation = current.blockedLocation - packageName,
+                    blockedCamera = current.blockedCamera - packageName,
+                    blockedMicrophone = current.blockedMicrophone - packageName,
+                )
+            }
+            return
+        }
         val current = blacklist.value
         val updated = if (hidden) {
             current.copy(
