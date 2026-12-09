@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DotFilter</string>
+    <string name="module_description">Hide Location, Camera, and Microphone status bar privacy indicators per app on Android 17 / LineageOS 24.0.</string>
+</resources>
