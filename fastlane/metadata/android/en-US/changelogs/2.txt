@@ -1,0 +1,2 @@
+- Search apps by name or package name
+- Group apps without Location, Camera, or Microphone permissions into a separate section
