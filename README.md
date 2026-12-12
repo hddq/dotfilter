@@ -7,12 +7,9 @@ An Xposed module for [Vector](https://github.com/JingMatrix/Vector) that lets yo
 ## 📥 Download
 
 <p align="center">
+  <a href="https://fdroid.link/#https://fdroid.hddq.org/repo?fingerprint=A0B4263C095D99C34423F4171D458930CD4167C154A79D38DFC9F6EC0925A595"><img src="assets/badges/get-it-on-fdroid.png" alt="Get it on F-Droid" height="40"></a>&nbsp;
   <a href="https://github.com/hddq/dotfilter/releases"><img src="assets/badges/get-it-on-github.svg" alt="Get it on GitHub" height="40"></a>&nbsp;
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22org.hddq.dotfilter%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fhddq%2Fdotfilter%22%2C%22author%22%3A%22hddq%22%2C%22name%22%3A%22DotFilter%22%7D"><img src="assets/badges/get-it-on-obtainium.png" alt="Get it on Obtainium" height="40"></a>
-</p>
-
-<p align="center">
-  For updates directly from CI, <a href="https://fdroid.link/#https://fdroid.hddq.org/repo?fingerprint=A0B4263C095D99C34423F4171D458930CD4167C154A79D38DFC9F6EC0925A595">add the custom F-Droid repository</a>
 </p>
 
 ## 📸 Screenshots
