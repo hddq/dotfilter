@@ -1,8 +1,10 @@
 # DotFilter
 
-An Xposed module for [Vector](https://github.com/JingMatrix/Vector) that lets you selectively hide **Location**, **Camera**, and **Microphone** status bar privacy indicators per app.
+An Xposed module that lets you selectively hide **Location**, **Camera**, and **Microphone** status bar privacy indicators per app.
 
 [![GitHub Downloads](https://img.shields.io/github/downloads/hddq/dotfilter/total?logo=github&label=GitHub%20downloads)](https://github.com/hddq/dotfilter/releases)
+
+Apps like Syncthing or WireGuard clients require 24/7 location access when features like Wi-Fi/SSID whitelisting are enabled, leaving the status bar privacy dot permanently visible and defeating its purpose—you get used to seeing it and stop noticing when another app accesses your sensors. DotFilter lets you whitelist specific trusted apps so they can keep using location in the background without showing the dot, while non-whitelisted apps (like a maps app or an app unexpectedly requesting location) still trigger the indicator normally. The same per-app whitelisting also works for microphone and camera indicators.
 
 ## 📥 Download
 
@@ -19,19 +21,21 @@ An Xposed module for [Vector](https://github.com/JingMatrix/Vector) that lets yo
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="DotFilter screenshot 2" width="32%" />
 </p>
 
-## Features
+## ✨ Features
 
 - Independent **Location**, **Camera**, and **Microphone** toggles for every installed app (including system apps).
 - Changes apply immediately—no SystemUI restart needed after toggling.
 
-## Requirements
+## 📋 Requirements
 
-- Android 17 / LineageOS 24.0
-- [Vector](https://github.com/JingMatrix/Vector)
+- **Android 12+**
+- [Vector](https://github.com/JingMatrix/Vector) or another compatible Xposed framework
 
-## Usage
+> **Note:** Tested on **LineageOS 24.0 (Android 17)** with **Vector**, where it works great. It should work on Android 12+ and may also work on other Xposed frameworks, though other setups are untested.
+
+## 🚀 Usage
 
 1. Install the APK.
-2. Enable **DotFilter** in Vector Manager with **System UI** in scope.
+2. Enable **DotFilter** in your Xposed manager (e.g. Vector Manager) with **System UI** in scope.
 3. Reboot (or restart SystemUI once).
 4. Open **DotFilter** and toggle which sensors to hide for each app.
