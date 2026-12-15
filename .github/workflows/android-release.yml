@@ -16,11 +16,15 @@ concurrency:
 jobs:
   validate-version:
     runs-on: ubuntu-latest
+    outputs:
+      version_name: ${{ steps.validate.outputs.version_name }}
+      version_code: ${{ steps.validate.outputs.version_code }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
       - name: Validate tag against Gradle version metadata
+        id: validate
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -45,6 +49,9 @@ jobs:
             echo "::error::Tag '$TAG' does not match versionName '$VERSION_NAME' in $GRADLE_FILE (expected tag 'v$VERSION_NAME')."
             exit 1
           fi
+
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
   build-and-release:
     needs: validate-version
@@ -165,6 +172,26 @@ jobs:
             -f event_type=app-released \
             -f "client_payload[repo]=${{ github.repository }}" \
             -f "client_payload[tag]=${{ github.ref_name }}"
+
+      - name: Mirror release to Xposed Module Repo
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.XPOSED_REPO_TOKEN }}
+          SOURCE_REPO: ${{ github.repository }}
+          VERSION_CODE: ${{ needs.validate-version.outputs.version_code }}
+          VERSION_NAME: ${{ needs.validate-version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::warning::XPOSED_REPO_TOKEN secret is not set; skipping Xposed Module Repo mirror."
+            exit 0
+          fi
+
+          apk_file="$(find release-assets -maxdepth 1 -type f -name '*.apk' | sort | head -n 1)"
+          ./scripts/sync_xposed_repo.sh \
+            --version-code "$VERSION_CODE" \
+            --version-name "$VERSION_NAME" \
+            --apk "$apk_file"
 
       - name: Remove signing keystore
         if: always()
