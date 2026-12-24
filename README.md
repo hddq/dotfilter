@@ -31,7 +31,7 @@ Apps like Syncthing or WireGuard clients require 24/7 location access when featu
 - **Android 12+**
 - [Vector](https://github.com/JingMatrix/Vector) or another compatible Xposed framework
 
-> **Note:** Tested on **LineageOS 24.0 (Android 17)** with **Vector**, where it works great. It should work on Android 12+ and may also work on other Xposed frameworks, though other setups are untested.
+> **Note:** Tested on **LineageOS 24.0 (Android 17) and 22.2 (Android 15)** with **Vector**, where it works great. It should work on Android 12+ and may also work on other Xposed frameworks, though other setups are untested.
 
 ## 🚀 Usage
 
