@@ -1,0 +1,2 @@
+- Add Donate button in the top bar (GitHub Sponsors & Liberapay)
+- First stable 1.0.0 release
